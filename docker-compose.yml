@@ -1,0 +1,65 @@
+version: "3.9"
+
+services:
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.6.1
+    container_name: data-mining-project-zookeeper-1
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    ports:
+      - "2181:2181"
+
+  kafka:
+    image: confluentinc/cp-kafka:7.6.1
+    container_name: data-mining-project-kafka-1
+    depends_on:
+      - zookeeper
+    ports:
+      # externo (tu máquina Windows habla con localhost:9092)
+      - "9092:9092"
+      # interno (otros contenedores hablan a 19092)
+      - "19092:19092"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+
+      # definimos 2 listeners: interno y externo
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT_INTERNAL:PLAINTEXT,PLAINTEXT_EXTERNAL:PLAINTEXT
+      KAFKA_LISTENERS: PLAINTEXT_INTERNAL://0.0.0.0:19092,PLAINTEXT_EXTERNAL://0.0.0.0:9092
+
+      # cómo se anuncia el broker a los clientes
+      # - interno: contenedores usan el hostname del contenedor + 19092
+      # - externo: tu Python local usa localhost:9092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT_INTERNAL://data-mining-project-kafka-1:19092,PLAINTEXT_EXTERNAL://localhost:9092
+
+      # broker interno entre brokers
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT_INTERNAL
+
+      # single broker, so replication=1
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+
+  mongo:
+    image: mongo:7
+    container_name: data-mining-project-mongo-1
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+
+  kafdrop:
+    image: obsidiandynamics/kafdrop:4.0.2
+    container_name: data-mining-project-kafdrop-1
+    depends_on:
+      - kafka
+    ports:
+      - "9000:9000"
+    environment:
+      KAFKA_BROKERCONNECT: "data-mining-project-kafka-1:19092"
+      JVM_OPTS: "-Xms32M -Xmx64M"
+
+volumes:
+  mongo_data:
+    driver: local

@@ -1,0 +1,89 @@
+# Real-Time Data Quality and Feature Engineering Pipeline
+
+## 1. Overview
+This project builds a full streaming ETL pipeline using:
+- **Kafka** (message streaming)
+- **MongoDB** (storage)
+- **Python** (producer, cleaning, transformation, feature engineering)
+- **Kafdrop UI** (monitoring at `http://localhost:8080`)
+
+Flow:
+`Producer → Kafka → Cleaning Consumer → Mongo (cleaned) → Transformation → Feature Engineering → Curated Collections`
+
+---
+
+## 2. Dirty Data Producer
+`producer/dirty_producer.py` simulates messy IoT/sensor events with:
+- Inconsistent capitalization and spaces (`" SENSOR_01 "`)
+- Stringified numbers (`"0042"`)
+- Missing values (`None`, `"N/A"`)
+- Inconsistent timestamps and duplicates
+
+---
+
+## 3. Cleaning Logic
+`consumer/cleaning_consumer.py` applies cleaning via:
+- Lowercasing and trimming strings
+- Converting `value` to float
+- Parsing ISO timestamps
+- Filtering duplicates by `event_id`
+- Writing cleaned data to Mongo:
+  - `raw_dirty`
+  - `cleaned.events`
+  - `cleaned.metadata`
+  - `cleaned.reference`
+
+---
+
+## 4. Data Transformation
+`consumer/transform_pipeline.py` merges cleaned collections by `entity_id` and computes:
+- `value_delta` → difference from baseline mean
+- `z_score` → relative deviation normalized by baseline std
+- `is_outlier` → boolean flag for |z| > 3  
+Stores final data in `curated.events`.
+
+---
+
+## 5. Feature Engineering
+`consumer/feature_engineering.py` generates rolling and contextual features:
+- Rolling mean, std, min, max (5 events)
+- Rate of change
+- Inter-arrival seconds
+- High activity flag (above 90th percentile)
+
+All stored in `curated.features`.  
+Definitions: see `reports/features_dictionary.md`.
+
+---
+
+## 6. EDA Summary
+Run `analysis/eda_quality_analysis.py` to compare **raw vs cleaned**:
+- Nulls before/after cleaning
+- Examples of value normalization
+- Histogram of cleaned numeric values
+
+Include screenshots:
+- Kafka topics in Kafdrop
+- Producer & consumer terminals
+- Mongo collections (cleaned, curated)
+- EDA comparison output
+
+---
+
+## 7. Mongo Collections Overview
+| Collection | Description |
+|-------------|-------------|
+| `raw_dirty` | Unprocessed messages from producer |
+| `cleaned.events` | Cleaned event stream |
+| `cleaned.metadata` | Clean metadata |
+| `cleaned.reference` | Clean reference baselines |
+| `curated.events` | Enriched, joined, and transformed data |
+| `curated.features` | Rolling and contextual engineered features |
+
+---
+
+## 8. How to Run the Full Pipeline
+
+### Step 1. Launch infrastructure
+```bash
+docker compose up
